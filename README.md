@@ -13,6 +13,16 @@ Cross-platform **Dart / Flutter** implementation of **FixMap** for **Yunusobod, 
 
 ## Run & Test
 
+### 1. Dart Backend (`backend/`)
+```bash
+cd backend
+dart pub get
+dart analyze
+dart test
+dart run bin/server.dart   # Listens on http://localhost:8080
+```
+
+### 2. Flutter Mobile & Web
 ```bash
 flutter pub get
 flutter analyze
@@ -20,8 +30,12 @@ flutter test
 flutter build web
 ```
 
-To run locally:
+To run locally against the Dart backend:
 ```bash
-flutter run -d chrome      # Web
-flutter run                # Connected Android / iOS device
+flutter run -d chrome --dart-define=FIXMAP_API_URL=http://localhost:8080
+flutter run --dart-define=FIXMAP_API_URL=http://localhost:8080
 ```
+
+### 3. Production Container (`backend/Dockerfile`)
+Compiles `backend/bin/server.dart` to a native AOT executable (`dart compile exe`) serving `/api/v1/*` and optional static web assets from `public/`.
+

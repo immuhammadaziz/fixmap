@@ -9,9 +9,13 @@ import '../core/i18n.dart';
 import '../core/lifecycle.dart';
 import '../core/scoring.dart';
 import '../models/issue.dart';
+import 'api_client.dart';
 import 'firebase_service.dart';
 
 class FixMapStore extends ChangeNotifier {
+  FixMapStore({FixMapApiClient? api}) : _api = api ?? FixMapApiClient();
+
+  final FixMapApiClient _api;
   ThemeMode _themeMode = ThemeMode.system;
   AppLang _lang = AppLang.en;
   UserRole _activeRole = UserRole.citizen;
@@ -43,14 +47,62 @@ class FixMapStore extends ChangeNotifier {
   bool get loaded => _loaded;
   bool get offlineMode => _offlineMode;
   Map<IssueCategory, int> get categoryRadii => Map.unmodifiable(_categoryRadii);
+  FixMapApiClient get api => _api;
 
   Future<void> init() async {
     if (_loaded) return;
     await _loadPrefs();
     await _loadPilotData();
-    _seedIssues();
+    final remote = await _api.fetchIssues();
+    if (remote != null && remote.isNotEmpty) {
+      _issues
+        ..clear()
+        ..addAll(remote.map(_issueFromBackendJson));
+    } else {
+      _seedIssues();
+    }
     _loaded = true;
     notifyListeners();
+  }
+
+  Issue _issueFromBackendJson(Map<String, dynamic> j) {
+    final bd = Map<String, dynamic>.from((j['breakdown'] as Map?) ?? const {});
+    final statusStr = (j['status'] as String?) ?? 'REPORTED';
+    final status = IssueStatus.values.firstWhere(
+      (s) => s.code == statusStr,
+      orElse: () => IssueStatus.reported,
+    );
+    return Issue(
+      id: j['id'] as String,
+      publicRef: j['publicRef'] as String,
+      category: IssueCategory.fromId((j['categoryId'] as String?) ?? 'pothole'),
+      severity: (j['severity'] as num?)?.toInt() ?? 3,
+      status: status,
+      lat: (j['lat'] as num).toDouble(),
+      lng: (j['lng'] as num).toDouble(),
+      address: (j['address'] as String?) ?? 'Yunusobod',
+      note: (j['note'] as String?) ?? '',
+      confirmations: (j['confirmations'] as num?)?.toInt() ?? 0,
+      reportCount: (j['reportCount'] as num?)?.toInt() ?? 1,
+      createdAt: DateTime.parse(j['createdAt'] as String),
+      dueAt: j['dueAt'] != null ? DateTime.parse(j['dueAt'] as String) : null,
+      fixedAt: j['fixedAt'] != null ? DateTime.parse(j['fixedAt'] as String) : null,
+      assignedCrew: j['assignedCrew'] as String?,
+      beforePhotoLabel: j['beforePhotoUrl'] as String?,
+      afterPhotoLabel: j['afterPhotoUrl'] as String?,
+      hasApprovedBefore: true,
+      hasApprovedAfter: j['afterPhotoUrl'] != null || status == IssueStatus.fixed || status == IssueStatus.closed,
+      score: (j['score'] as num?)?.toInt() ?? 50,
+      breakdown: ScoreBreakdown(
+        severityPoints: (bd['severityPoints'] as num?)?.toInt() ?? 36,
+        confirmPoints: (bd['confirmPoints'] as num?)?.toInt() ?? 0,
+        nearPlacePoints: (bd['nearPlacePoints'] as num?)?.toInt() ?? 0,
+        agePoints: (bd['agePoints'] as num?)?.toInt() ?? 0,
+        total: (bd['total'] as num?)?.toInt() ?? ((j['score'] as num?)?.toInt() ?? 50),
+        nearestPlaceName: bd['nearestPlaceName'] as String?,
+        nearestPlaceDistanceM: (bd['nearestPlaceDistanceM'] as num?)?.toDouble(),
+      ),
+    );
   }
 
   Future<void> _loadPrefs() async {
@@ -261,6 +313,7 @@ class FixMapStore extends ChangeNotifier {
     required double lng,
     required String note,
     String? photoName,
+    Uint8List? photoBytes,
   }) async {
     if (_offlineMode) {
       final draft = OfflineReportDraft(
@@ -277,6 +330,37 @@ class FixMapStore extends ChangeNotifier {
       await _persistOutbox();
       notifyListeners();
       return null;
+    }
+
+    String? uploadedPhotoId;
+    if (photoBytes != null && photoBytes.isNotEmpty) {
+      try {
+        final up = await _api.uploadPhoto(photoBytes, note: note);
+        uploadedPhotoId = up?.photoId;
+      } catch (_) {}
+    }
+
+    try {
+      final remote = await _api.createIssue(
+        categoryId: category.id,
+        severity: severity,
+        lat: lat,
+        lng: lng,
+        note: note,
+        photoId: uploadedPhotoId,
+      );
+      if (remote != null) {
+        final created = _issueFromBackendJson(remote);
+        created.reportedByMe = true;
+        created.followedByMe = true;
+        _issues.insert(0, created);
+        _issues.sort((a, b) => b.score.compareTo(a.score));
+        _recordAudit('report.create', _activeRole.code, created.publicRef);
+        notifyListeners();
+        return created;
+      }
+    } catch (_) {
+      // Fallback to local creation + Firestore sync when unauthenticated/offline
     }
 
     _refCounter++;
@@ -360,6 +444,7 @@ class FixMapStore extends ChangeNotifier {
     issue.confirmations += 1;
     _recomputeIssue(issue);
     _recordAudit('issue.confirm', 'CITIZEN', issue.publicRef);
+    _api.confirmIssue(issue.id).catchError((_) {});
     notifyListeners();
   }
 
@@ -375,6 +460,7 @@ class FixMapStore extends ChangeNotifier {
     issue.status = IssueStatus.reopened;
     issue.fixedAt = null;
     _recordAudit('issue.reopen', 'CITIZEN', '${issue.publicRef}: $reason');
+    _api.reopenIssue(issue.id).catchError((_) {});
     notifyListeners();
   }
 
@@ -400,6 +486,15 @@ class FixMapStore extends ChangeNotifier {
     issue.needsReview = false;
     _recordAudit('issue.transition.${next.code}', _activeRole.code, issue.publicRef);
     FixMapFirebase.syncIssue(issue);
+    _api
+        .transitionIssue(
+          issue.id,
+          status: next.code,
+          assignedCrew: crewName,
+          afterLat: afterLat,
+          afterLng: afterLng,
+        )
+        .catchError((_) {});
     notifyListeners();
   }
 

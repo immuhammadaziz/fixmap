@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:image_picker/image_picker.dart';
@@ -22,6 +23,7 @@ class _ReportScreenState extends State<ReportScreen> {
   int _severity = 3;
   LatLng _pin = const LatLng(41.358, 69.288);
   String? _photoName;
+  Uint8List? _photoBytes;
   bool _busy = false;
   ({IssueCategory category, int severity, double confidence})? _aiHint;
 
@@ -35,9 +37,11 @@ class _ReportScreenState extends State<ReportScreen> {
     final picker = ImagePicker();
     final picked = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1600);
     if (picked == null) return;
+    final bytes = await picked.readAsBytes();
     final suggestion = widget.store.suggestAiFromNote(_noteCtrl.text);
     setState(() {
       _photoName = picked.name;
+      _photoBytes = bytes;
       _aiHint = suggestion;
       _category = suggestion.category;
       _severity = suggestion.severity;
@@ -60,6 +64,7 @@ class _ReportScreenState extends State<ReportScreen> {
         lng: _pin.longitude,
         note: _noteCtrl.text,
         photoName: _photoName ?? 'Street photo',
+        photoBytes: _photoBytes,
       );
       if (!mounted) return;
       if (created == null) {
@@ -70,6 +75,7 @@ class _ReportScreenState extends State<ReportScreen> {
         _noteCtrl.clear();
         setState(() {
           _photoName = null;
+          _photoBytes = null;
           _aiHint = null;
         });
         await Navigator.of(context).push(
