@@ -58,9 +58,9 @@ class _StaffScreenState extends State<StaffScreen> {
                   width: 240,
                   child: TextField(
                     controller: _searchCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'Search ref or street',
-                      prefixIcon: Icon(Icons.search),
+                    decoration: InputDecoration(
+                      hintText: s.searchRefOrStreet,
+                      prefixIcon: const Icon(Icons.search),
                       isDense: true,
                     ),
                     onChanged: (v) => setState(() => _query = v.trim()),
@@ -72,8 +72,8 @@ class _StaffScreenState extends State<StaffScreen> {
                     initialValue: _filterStatus,
                     decoration: const InputDecoration(isDense: true),
                     items: [
-                      const DropdownMenuItem(value: null, child: Text('All statuses')),
-                      ...IssueStatus.values.map((st) => DropdownMenuItem(value: st, child: Text(st.code))),
+                      DropdownMenuItem(value: null, child: Text(s.allStatuses)),
+                      ...IssueStatus.values.map((st) => DropdownMenuItem(value: st, child: Text(s.statusName(st)))),
                     ],
                     onChanged: (v) => setState(() => _filterStatus = v),
                   ),
@@ -82,7 +82,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   width: 170,
                   child: DropdownButtonFormField<UserRole>(
                     initialValue: store.activeRole,
-                    decoration: const InputDecoration(isDense: true, labelText: 'Role'),
+                    decoration: InputDecoration(isDense: true, labelText: s.roleLabel),
                     items: UserRole.values
                         .map((r) => DropdownMenuItem(value: r, child: Text(r.code)))
                         .toList(),

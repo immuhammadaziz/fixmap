@@ -5,9 +5,14 @@ import '../core/theme.dart';
 import '../models/issue.dart';
 
 class OsmTileLayer extends StatelessWidget {
-  const OsmTileLayer({super.key, required this.isDark});
+  const OsmTileLayer({
+    super.key,
+    required this.isDark,
+    this.lang = AppLang.en,
+  });
 
   final bool isDark;
+  final AppLang lang;
 
   static const _darkMatrix = <double>[
     -0.85, 0, 0, 0, 235,
@@ -18,8 +23,10 @@ class OsmTileLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hl = lang.name;
     final layer = TileLayer(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      key: ValueKey('map-tiles-$hl-$isDark'),
+      urlTemplate: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=$hl',
       userAgentPackageName: 'uz.fixmap.app',
     );
     if (!isDark) return layer;
@@ -108,7 +115,7 @@ class PriorityTallyCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Priority score', style: theme.textTheme.titleMedium),
+                Text(s.priorityScore, style: theme.textTheme.titleMedium),
                 Text(
                   '${breakdown.total}/100',
                   style: TextStyle(
@@ -120,16 +127,19 @@ class PriorityTallyCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            _FactorRow(label: 'Severity (×12, max 60)', pts: breakdown.severityPoints, max: 60),
-            _FactorRow(label: 'Confirmations (×4, max 20)', pts: breakdown.confirmPoints, max: 20),
+            _FactorRow(label: s.severityPointsLabel, pts: breakdown.severityPoints, max: 60),
+            _FactorRow(label: s.confirmPointsLabel, pts: breakdown.confirmPoints, max: 20),
             _FactorRow(
               label: breakdown.nearestPlaceName != null
-                  ? 'Near ${breakdown.nearestPlaceName} (${breakdown.nearestPlaceDistanceM?.round()} m)'
-                  : 'Near school or hospital (+14)',
+                  ? s.nearPlaceNamedLabel(
+                      breakdown.nearestPlaceName!,
+                      breakdown.nearestPlaceDistanceM?.round() ?? 0,
+                    )
+                  : s.nearPlaceDefaultLabel,
               pts: breakdown.nearPlacePoints,
               max: 14,
             ),
-            _FactorRow(label: 'Days open (max 6)', pts: breakdown.agePoints, max: 6),
+            _FactorRow(label: s.daysOpenLabel, pts: breakdown.agePoints, max: 6),
           ],
         ),
       ),

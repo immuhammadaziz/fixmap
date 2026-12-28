@@ -71,10 +71,10 @@ class IssueDetailScreen extends StatelessWidget {
                     spacing: 12,
                     runSpacing: 6,
                     children: [
-                      Text('Severity: ${issue.severity}/5', style: theme.textTheme.bodySmall),
-                      Text('Reports: ${issue.reportCount}', style: theme.textTheme.bodySmall),
+                      Text('${s.severity}: ${issue.severity}/5', style: theme.textTheme.bodySmall),
+                      Text('${s.reportsLabel}: ${issue.reportCount}', style: theme.textTheme.bodySmall),
                       if (issue.assignedCrew != null)
-                        Text('Crew: ${issue.assignedCrew}', style: theme.textTheme.bodySmall),
+                        Text('${s.crewLabel}: ${issue.assignedCrew}', style: theme.textTheme.bodySmall),
                     ],
                   ),
                 ],
@@ -105,7 +105,7 @@ class IssueDetailScreen extends StatelessWidget {
                       FilledButton.icon(
                         onPressed: issue.confirmedByMe ? null : () => store.confirmIssue(issue.id),
                         icon: const Icon(Icons.thumb_up_outlined, size: 18),
-                        label: Text(issue.confirmedByMe ? 'Confirmed (${issue.confirmations})' : s.confirmBtn),
+                        label: Text(issue.confirmedByMe ? '${s.confirmedLabel} (${issue.confirmations})' : s.confirmBtn),
                       ),
                       OutlinedButton.icon(
                         onPressed: () => store.toggleFollow(issue.id),

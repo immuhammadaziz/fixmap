@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../models/issue.dart';
 import '../services/fixmap_store.dart';
+import '../services/geolocation_service.dart';
 import '../widgets/shared_widgets.dart';
 import 'issue_detail_screen.dart';
 
@@ -20,6 +21,8 @@ class _AtlasScreenState extends State<AtlasScreen> {
   final _mapController = MapController();
   IssueCategory? _selectedCategory;
   IssueStatus? _selectedStatus;
+  LatLng? _myLocation;
+  bool _locating = false;
 
   static const _defaultCenter = LatLng(41.358, 69.288);
 
@@ -36,12 +39,29 @@ class _AtlasScreenState extends State<AtlasScreen> {
     _mapController.move(cam.center, (cam.zoom + delta).clamp(3.0, 18.0));
   }
 
+  Future<void> _locateMe() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    final pos = await getCurrentLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (pos != null) {
+      setState(() => _myLocation = pos);
+      _mapController.move(pos, 15.0);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.store.s.locationUnavailable)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.store.s;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final items = _filtered;
+    final hasFilters = _selectedCategory != null || _selectedStatus != null;
 
     final mapWidget = Stack(
       children: [
@@ -52,7 +72,25 @@ class _AtlasScreenState extends State<AtlasScreen> {
             initialZoom: 12.2,
           ),
           children: [
-            OsmTileLayer(isDark: isDark),
+            OsmTileLayer(isDark: isDark, lang: s.lang),
+            if (_myLocation != null)
+              MarkerLayer(
+                markers: [
+                  Marker(
+                    point: _myLocation!,
+                    width: 24,
+                    height: 24,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             MarkerLayer(
               markers: items.map((issue) {
                 return Marker(
@@ -84,41 +122,67 @@ class _AtlasScreenState extends State<AtlasScreen> {
           ],
         ),
         Positioned(
-          top: 12,
-          left: 12,
+          top: 14,
+          left: 14,
           child: Card(
+            elevation: 1,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Text(
-                '${items.length} issues',
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                s.issuesCount(items.length),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
             ),
           ),
         ),
         Positioned(
-          right: 12,
-          bottom: 14,
+          left: 14,
+          bottom: 16,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: theme.colorScheme.secondary,
+              foregroundColor: theme.colorScheme.onSecondary,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+            onPressed: widget.onTapReport,
+            icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+            label: Text(s.reportTitle),
+          ),
+        ),
+        Positioned(
+          right: 14,
+          bottom: 16,
           child: Card(
+            elevation: 1,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(
-                  tooltip: 'Zoom in',
+                  tooltip: s.zoomIn,
                   icon: const Icon(Icons.add, size: 20),
                   onPressed: () => _zoomBy(1),
                 ),
                 const Divider(height: 1),
                 IconButton(
-                  tooltip: 'Zoom out',
+                  tooltip: s.zoomOut,
                   icon: const Icon(Icons.remove, size: 20),
                   onPressed: () => _zoomBy(-1),
                 ),
                 const Divider(height: 1),
                 IconButton(
-                  tooltip: 'Reset view',
-                  icon: const Icon(Icons.my_location, size: 18),
-                  onPressed: () => _mapController.move(_defaultCenter, 12.2),
+                  tooltip: _locating ? s.locating : s.myLocation,
+                  icon: _locating
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.my_location,
+                          size: 18,
+                          color: _myLocation != null ? const Color(0xFF2563EB) : null,
+                        ),
+                  onPressed: _locateMe,
                 ),
               ],
             ),
@@ -132,114 +196,174 @@ class _AtlasScreenState extends State<AtlasScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: theme.colorScheme.secondary,
-                  foregroundColor: theme.colorScheme.onSecondary,
-                ),
-                onPressed: widget.onTapReport,
-                icon: const Icon(Icons.add_location_alt_outlined),
-                label: Text(s.reportTitle),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  ChoiceChip(
-                    label: Text(s.allCategories),
-                    selected: _selectedCategory == null,
-                    onSelected: (_) => setState(() => _selectedCategory = null),
+              Expanded(
+                child: DropdownButtonFormField<IssueCategory?>(
+                  initialValue: _selectedCategory,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   ),
-                  ...IssueCategory.values.map((c) {
-                    return ChoiceChip(
-                      avatar: Icon(c.icon, size: 15, color: c.color),
-                      label: Text(s.categoryName(c), style: const TextStyle(fontSize: 12.5)),
-                      selected: _selectedCategory == c,
-                      onSelected: (_) => setState(
-                        () => _selectedCategory = _selectedCategory == c ? null : c,
+                  items: [
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(s.allCategories, overflow: TextOverflow.ellipsis),
+                    ),
+                    ...IssueCategory.values.map(
+                      (c) => DropdownMenuItem(
+                        value: c,
+                        child: Row(
+                          children: [
+                            Icon(c.icon, size: 15, color: c.color),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text(s.categoryName(c), overflow: TextOverflow.ellipsis)),
+                          ],
+                        ),
                       ),
-                    );
-                  }),
-                ],
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _selectedCategory = v),
+                ),
               ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<IssueStatus?>(
-                initialValue: _selectedStatus,
-                decoration: const InputDecoration(isDense: true),
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('All statuses')),
-                  ...[
-                    IssueStatus.reported,
-                    IssueStatus.verified,
-                    IssueStatus.assigned,
-                    IssueStatus.fixed,
-                  ].map((st) => DropdownMenuItem(value: st, child: Text(s.statusName(st)))),
-                ],
-                onChanged: (v) => setState(() => _selectedStatus = v),
+              const SizedBox(width: 8),
+              Expanded(
+                child: DropdownButtonFormField<IssueStatus?>(
+                  initialValue: _selectedStatus,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: null,
+                      child: Text(s.allStatuses, overflow: TextOverflow.ellipsis),
+                    ),
+                    ...[
+                      IssueStatus.reported,
+                      IssueStatus.verified,
+                      IssueStatus.assigned,
+                      IssueStatus.fixed,
+                    ].map(
+                      (st) => DropdownMenuItem(
+                        value: st,
+                        child: Text(s.statusName(st), overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _selectedStatus = v),
+                ),
               ),
             ],
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          child: Text(s.priorityQueue, style: theme.textTheme.bodySmall),
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
-            itemCount: items.length.clamp(0, 15),
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, idx) {
-              final issue = items[idx];
-              return Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => IssueDetailScreen(store: widget.store, issueId: issue.id),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(issue.publicRef, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                            StatusPill(status: issue.status, s: s),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(issue.category.icon, size: 16, color: issue.category.color),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${s.categoryName(issue.category)} · ${issue.address}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                              ),
-                            ),
-                            Text('${issue.score}/100', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        ScoreBar(score: issue.score, color: issue.category.color),
-                      ],
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(s.priorityQueue, style: theme.textTheme.bodySmall),
+              if (hasFilters)
+                InkWell(
+                  onTap: () => setState(() {
+                    _selectedCategory = null;
+                    _selectedStatus = null;
+                  }),
+                  child: Text(
+                    s.clearFilters,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.secondary,
                     ),
                   ),
                 ),
-              );
-            },
+            ],
           ),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(s.noMatchingIssues, style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 16),
+                  itemCount: items.length.clamp(0, 20),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, idx) {
+                    final issue = items[idx];
+                    return Card(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => IssueDetailScreen(store: widget.store, issueId: issue.id),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: issue.category.color.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Icon(issue.category.icon, size: 18, color: issue.category.color),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.categoryName(issue.category),
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      issue.address,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      issue.publicRef,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  StatusPill(status: issue.status, s: s),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${issue.score}/100',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -249,7 +373,7 @@ class _AtlasScreenState extends State<AtlasScreen> {
         if (constraints.maxWidth >= 860) {
           return Row(
             children: [
-              SizedBox(width: 375, child: sidebar),
+              SizedBox(width: 355, child: sidebar),
               const VerticalDivider(width: 1),
               Expanded(child: mapWidget),
             ],
@@ -257,7 +381,7 @@ class _AtlasScreenState extends State<AtlasScreen> {
         }
         return Column(
           children: [
-            SizedBox(height: constraints.maxHeight * 0.44, child: mapWidget),
+            SizedBox(height: constraints.maxHeight * 0.46, child: mapWidget),
             const Divider(height: 1),
             Expanded(child: sidebar),
           ],

@@ -86,7 +86,7 @@ class _AccountScreenState extends State<AccountScreen> {
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Account', style: theme.textTheme.titleMedium),
+                          Text(s.accountTitle, style: theme.textTheme.titleMedium),
                           const SizedBox(height: 6),
                           Text(fbUser.displayName ?? fbUser.email ?? fbUser.uid),
                           if (fbUser.email != null) Text(fbUser.email!, style: theme.textTheme.bodySmall),
@@ -96,15 +96,15 @@ class _AccountScreenState extends State<AccountScreen> {
                               await FixMapFirebase.signOut();
                               if (mounted) setState(() {});
                             },
-                            child: const Text('Sign out'),
+                            child: Text(s.signOutBtn),
                           ),
                         ],
                       )
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text('Sign in', style: theme.textTheme.titleMedium),
-                          Text('Your contact details stay private.', style: theme.textTheme.bodySmall),
+                          Text(s.signInTitle, style: theme.textTheme.titleMedium),
+                          Text(s.contactPrivateSub, style: theme.textTheme.bodySmall),
                           const SizedBox(height: 10),
                           if (_error != null) ...[
                             Text(_error!, style: TextStyle(color: theme.colorScheme.error, fontSize: 12.5)),
@@ -113,32 +113,32 @@ class _AccountScreenState extends State<AccountScreen> {
                           OutlinedButton.icon(
                             onPressed: _busy ? null : _googleSignIn,
                             icon: const Icon(Icons.login),
-                            label: const Text('Continue with Google'),
+                            label: Text(s.continueWithGoogle),
                           ),
                           const SizedBox(height: 10),
                           if (_isSignUp) ...[
-                            TextField(controller: _nameCtrl, decoration: const InputDecoration(labelText: 'Name')),
+                            TextField(controller: _nameCtrl, decoration: InputDecoration(labelText: s.nameLabel)),
                             const SizedBox(height: 8),
                           ],
                           TextField(
                             controller: _emailCtrl,
                             keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(labelText: 'Email'),
+                            decoration: InputDecoration(labelText: s.emailLabel),
                           ),
                           const SizedBox(height: 8),
                           TextField(
                             controller: _passCtrl,
                             obscureText: true,
-                            decoration: const InputDecoration(labelText: 'Password'),
+                            decoration: InputDecoration(labelText: s.passwordLabel),
                           ),
                           const SizedBox(height: 10),
                           FilledButton(
                             onPressed: _busy ? null : _emailSubmit,
-                            child: Text(_isSignUp ? 'Create account' : 'Sign in with Email'),
+                            child: Text(_isSignUp ? s.createAccountBtn : s.signInEmailBtn),
                           ),
                           TextButton(
                             onPressed: () => setState(() => _isSignUp = !_isSignUp),
-                            child: Text(_isSignUp ? 'Already have an account? Sign in' : 'New here? Create an account'),
+                            child: Text(_isSignUp ? s.haveAccountPrompt : s.newHerePrompt),
                           ),
                         ],
                       ),
@@ -153,10 +153,10 @@ class _AccountScreenState extends State<AccountScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('My reports (${myIssues.length})', style: theme.textTheme.titleMedium),
+                    Text(s.myReportsTitle(myIssues.length), style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
                     if (myIssues.isEmpty)
-                      Text('Reports you submit, confirm, or follow appear here.', style: theme.textTheme.bodySmall)
+                      Text(s.myReportsEmpty, style: theme.textTheme.bodySmall)
                     else
                       ...myIssues.map(
                         (i) => ListTile(
@@ -182,13 +182,13 @@ class _AccountScreenState extends State<AccountScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Appearance & Language', style: theme.textTheme.titleMedium),
+                    Text(s.appearanceLanguageTitle, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 10),
                     SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(value: ThemeMode.light, icon: Icon(Icons.light_mode_outlined, size: 17), label: Text('Light')),
-                        ButtonSegment(value: ThemeMode.dark, icon: Icon(Icons.dark_mode_outlined, size: 17), label: Text('Dark')),
-                        ButtonSegment(value: ThemeMode.system, icon: Icon(Icons.desktop_windows_outlined, size: 17), label: Text('System')),
+                      segments: [
+                        ButtonSegment(value: ThemeMode.light, icon: const Icon(Icons.light_mode_outlined, size: 17), label: Text(s.lightTheme)),
+                        ButtonSegment(value: ThemeMode.dark, icon: const Icon(Icons.dark_mode_outlined, size: 17), label: Text(s.darkTheme)),
+                        ButtonSegment(value: ThemeMode.system, icon: const Icon(Icons.desktop_windows_outlined, size: 17), label: Text(s.systemTheme)),
                       ],
                       selected: {store.themeMode},
                       onSelectionChanged: (sel) => store.setThemeMode(sel.first),

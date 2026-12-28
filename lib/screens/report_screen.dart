@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../core/theme.dart';
 import '../models/issue.dart';
 import '../services/fixmap_store.dart';
+import '../services/geolocation_service.dart';
 import '../widgets/shared_widgets.dart';
 import 'issue_detail_screen.dart';
 
@@ -27,6 +28,7 @@ class _ReportScreenState extends State<ReportScreen> {
   String? _photoName;
   Uint8List? _photoBytes;
   bool _busy = false;
+  bool _locating = false;
   ({IssueCategory category, int severity, double confidence})? _aiHint;
 
   @override
@@ -38,6 +40,22 @@ class _ReportScreenState extends State<ReportScreen> {
   void _zoomBy(double delta) {
     final cam = _mapController.camera;
     _mapController.move(cam.center, (cam.zoom + delta).clamp(3.0, 18.0));
+  }
+
+  Future<void> _locateMe() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    final pos = await getCurrentLocation();
+    if (!mounted) return;
+    setState(() => _locating = false);
+    if (pos != null) {
+      setState(() => _pin = pos);
+      _mapController.move(pos, 15.0);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.store.s.locationUnavailable)),
+      );
+    }
   }
 
   Future<void> _pickPhoto() async {
@@ -70,7 +88,7 @@ class _ReportScreenState extends State<ReportScreen> {
       if (!mounted) return;
       if (created == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved offline. Will send when back online.')),
+          SnackBar(content: Text(widget.store.s.savedOfflineMsg)),
         );
       } else {
         _noteCtrl.clear();
@@ -115,7 +133,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   ),
                 ),
                 FilterChip(
-                  label: Text(widget.store.offlineMode ? 'Offline' : 'Online'),
+                  label: Text(widget.store.offlineMode ? s.offlineLabel : s.onlineLabel),
                   selected: widget.store.offlineMode,
                   onSelected: (v) => widget.store.setOfflineMode(v),
                 ),
@@ -132,13 +150,13 @@ class _ReportScreenState extends State<ReportScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${widget.store.outbox.length} queued offline report(s)',
+                          s.queuedOffline(widget.store.outbox.length),
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                       FilledButton(
                         onPressed: widget.store.offlineMode ? null : () => widget.store.flushOutbox(),
-                        child: const Text('Sync now'),
+                        child: Text(s.syncNow),
                       ),
                     ],
                   ),
@@ -157,7 +175,7 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('1. Location', style: theme.textTheme.titleMedium),
+                        Text(s.stepLocation, style: theme.textTheme.titleMedium),
                         Text(
                           '${_pin.latitude.toStringAsFixed(4)}, ${_pin.longitude.toStringAsFixed(4)}',
                           style: theme.textTheme.bodySmall,
@@ -179,7 +197,7 @@ class _ReportScreenState extends State<ReportScreen> {
                                 onTap: (_, pt) => setState(() => _pin = pt),
                               ),
                               children: [
-                                OsmTileLayer(isDark: theme.brightness == Brightness.dark),
+                                OsmTileLayer(isDark: theme.brightness == Brightness.dark, lang: s.lang),
                                 MarkerLayer(
                                   markers: [
                                     Marker(
@@ -200,13 +218,27 @@ class _ReportScreenState extends State<ReportScreen> {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     IconButton(
+                                      tooltip: s.zoomIn,
                                       icon: const Icon(Icons.add, size: 18),
                                       onPressed: () => _zoomBy(1),
                                     ),
                                     const Divider(height: 1),
                                     IconButton(
+                                      tooltip: s.zoomOut,
                                       icon: const Icon(Icons.remove, size: 18),
                                       onPressed: () => _zoomBy(-1),
+                                    ),
+                                    const Divider(height: 1),
+                                    IconButton(
+                                      tooltip: _locating ? s.locating : s.myLocation,
+                                      icon: _locating
+                                          ? const SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(strokeWidth: 2),
+                                            )
+                                          : const Icon(Icons.my_location, size: 18),
+                                      onPressed: _locateMe,
                                     ),
                                   ],
                                 ),
@@ -217,7 +249,7 @@ class _ReportScreenState extends State<ReportScreen> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text('Tap anywhere on the map to place the pin.', style: theme.textTheme.bodySmall),
+                    Text(s.tapMapHint, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
@@ -232,7 +264,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Nearby reports (${nearby.length})', style: theme.textTheme.titleMedium),
+                      Text(s.nearbyReports(nearby.length), style: theme.textTheme.titleMedium),
                       const SizedBox(height: 6),
                       ...nearby.take(2).map(
                             (dup) => ListTile(
@@ -241,7 +273,7 @@ class _ReportScreenState extends State<ReportScreen> {
                               subtitle: Text(dup.address),
                               trailing: OutlinedButton(
                                 onPressed: dup.confirmedByMe ? null : () => widget.store.confirmIssue(dup.id),
-                                child: Text(dup.confirmedByMe ? 'Confirmed' : '+1 Confirm'),
+                                child: Text(dup.confirmedByMe ? s.confirmedLabel : s.confirmBtn),
                               ),
                             ),
                           ),
@@ -259,7 +291,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('2. Category & Severity', style: theme.textTheme.titleMedium),
+                    Text(s.stepCategorySeverity, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
@@ -277,7 +309,7 @@ class _ReportScreenState extends State<ReportScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('Severity', style: TextStyle(fontWeight: FontWeight.w700)),
+                        Text(s.severity, style: const TextStyle(fontWeight: FontWeight.w700)),
                         Text('$_severity / 5', style: const TextStyle(fontWeight: FontWeight.w700)),
                       ],
                     ),
@@ -302,17 +334,17 @@ class _ReportScreenState extends State<ReportScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('3. Photo & Note', style: theme.textTheme.titleMedium),
+                    Text(s.stepPhotoNote, style: theme.textTheme.titleMedium),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       onPressed: _pickPhoto,
                       icon: const Icon(Icons.add_a_photo_outlined),
-                      label: Text(_photoName ?? 'Add photo (optional)'),
+                      label: Text(_photoName ?? s.addPhotoOptional),
                     ),
                     if (_aiHint != null) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Suggested: ${s.categoryName(_aiHint!.category)} · Severity ${_aiHint!.severity}/5',
+                        s.suggestedLabel(s.categoryName(_aiHint!.category), _aiHint!.severity),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -320,7 +352,7 @@ class _ReportScreenState extends State<ReportScreen> {
                     TextField(
                       controller: _noteCtrl,
                       maxLines: 2,
-                      decoration: const InputDecoration(hintText: 'Short note (optional)'),
+                      decoration: InputDecoration(hintText: s.shortNoteHint),
                     ),
                     const SizedBox(height: 14),
                     FilledButton(
@@ -329,7 +361,7 @@ class _ReportScreenState extends State<ReportScreen> {
                         foregroundColor: theme.colorScheme.onSecondary,
                       ),
                       onPressed: _busy ? null : _submit,
-                      child: Text(_busy ? 'Sending…' : (widget.store.offlineMode ? 'Save offline' : s.submitReport)),
+                      child: Text(_busy ? s.sending : (widget.store.offlineMode ? s.saveOffline : s.submitReport)),
                     ),
                   ],
                 ),

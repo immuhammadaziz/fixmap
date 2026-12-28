@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'core/i18n.dart';
 import 'core/theme.dart';
 import 'screens/account_screen.dart';
 import 'screens/atlas_screen.dart';
@@ -98,18 +99,41 @@ class _FixMapShellState extends State<FixMapShell> {
           ],
         ),
         actions: [
+          PopupMenuButton<AppLang>(
+            tooltip: s.languageTooltip,
+            onSelected: store.setLang,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: AppLang.en, child: Text('English (EN)')),
+              PopupMenuItem(value: AppLang.ru, child: Text('Русский (RU)')),
+              PopupMenuItem(value: AppLang.uz, child: Text('O‘zbekcha (UZ)')),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.translate, size: 18),
+                  const SizedBox(width: 4),
+                  Text(
+                    store.lang.name.toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  ),
+                ],
+              ),
+            ),
+          ),
           PopupMenuButton<ThemeMode>(
-            tooltip: 'Theme mode',
+            tooltip: s.themeModeTooltip,
             icon: Icon(switch (store.themeMode) {
               ThemeMode.light => Icons.light_mode_outlined,
               ThemeMode.dark => Icons.dark_mode_outlined,
               ThemeMode.system => Icons.desktop_windows_outlined,
             }),
             onSelected: store.setThemeMode,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: ThemeMode.light, child: Text('Light')),
-              PopupMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-              PopupMenuItem(value: ThemeMode.system, child: Text('System')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: ThemeMode.light, child: Text(s.lightTheme)),
+              PopupMenuItem(value: ThemeMode.dark, child: Text(s.darkTheme)),
+              PopupMenuItem(value: ThemeMode.system, child: Text(s.systemTheme)),
             ],
           ),
           const SizedBox(width: 4),
