@@ -1,6 +1,6 @@
 # FixMap Flutter (Mobile + Web)
 
-Cross-platform **Dart / Flutter** implementation of **FixMap** for **Yunusobod, Tashkent**, targeting Android, iOS, and Web from a single codebase.
+Cross-platform **Dart / Flutter** implementation of **FixMap** for targeting Android, iOS, and Web from a single codebase.
 
 ## Features
 - **Interactive Yunusobod Atlas (`lib/screens/atlas_screen.dart`)**: `flutter_map` with OpenStreetMap / Carto Light & Dark tiles, Yunusobod district polygon, category/status filters, and sorted priority queue.
