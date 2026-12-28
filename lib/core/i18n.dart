@@ -7,7 +7,11 @@ class S {
   final AppLang lang;
 
   String get brand => 'FIXMAP';
-  String get district => 'Yunusobod';
+  String get district => switch (lang) {
+        AppLang.ru => 'Городской атлас',
+        AppLang.uz => 'Shahar atlasi',
+        AppLang.en => 'City Atlas',
+      };
 
   String get navMap => switch (lang) {
         AppLang.ru => 'Карта',

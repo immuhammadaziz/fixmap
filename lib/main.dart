@@ -27,7 +27,7 @@ class FixMapApp extends StatelessWidget {
       listenable: store,
       builder: (context, _) {
         return MaterialApp(
-          title: 'FixMap · Yunusobod',
+          title: 'FixMap',
           debugShowCheckedModeBanner: false,
           themeMode: store.themeMode,
           theme: buildFixMapTheme(Brightness.light),

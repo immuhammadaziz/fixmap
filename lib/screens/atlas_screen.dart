@@ -17,8 +17,11 @@ class AtlasScreen extends StatefulWidget {
 }
 
 class _AtlasScreenState extends State<AtlasScreen> {
+  final _mapController = MapController();
   IssueCategory? _selectedCategory;
   IssueStatus? _selectedStatus;
+
+  static const _defaultCenter = LatLng(41.358, 69.288);
 
   List<Issue> get _filtered {
     return widget.store.issues.where((i) {
@@ -26,6 +29,11 @@ class _AtlasScreenState extends State<AtlasScreen> {
       if (_selectedStatus != null && i.status.publicCode != _selectedStatus!.publicCode) return false;
       return true;
     }).toList();
+  }
+
+  void _zoomBy(double delta) {
+    final cam = _mapController.camera;
+    _mapController.move(cam.center, (cam.zoom + delta).clamp(3.0, 18.0));
   }
 
   @override
@@ -38,29 +46,13 @@ class _AtlasScreenState extends State<AtlasScreen> {
     final mapWidget = Stack(
       children: [
         FlutterMap(
+          mapController: _mapController,
           options: const MapOptions(
-            initialCenter: LatLng(41.358, 69.288),
-            initialZoom: 12.8,
+            initialCenter: _defaultCenter,
+            initialZoom: 12.2,
           ),
           children: [
-            TileLayer(
-              urlTemplate: isDark
-                  ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-                  : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-              subdomains: const ['a', 'b', 'c', 'd'],
-              userAgentPackageName: 'uz.fixmap.app',
-            ),
-            if (widget.store.boundary.isNotEmpty)
-              PolygonLayer(
-                polygons: [
-                  Polygon(
-                    points: widget.store.boundary,
-                    color: theme.colorScheme.primary.withValues(alpha: 0.05),
-                    borderColor: isDark ? const Color(0xFF60A5FA) : const Color(0xFF132238),
-                    borderStrokeWidth: 2,
-                  ),
-                ],
-              ),
+            OsmTileLayer(isDark: isDark),
             MarkerLayer(
               markers: items.map((issue) {
                 return Marker(
@@ -73,14 +65,17 @@ class _AtlasScreenState extends State<AtlasScreen> {
                         builder: (_) => IssueDetailScreen(store: widget.store, issueId: issue.id),
                       ),
                     ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: issue.category.color,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: theme.colorScheme.surface, width: 2),
-                        boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                    child: Tooltip(
+                      message: '${issue.publicRef} · ${s.categoryName(issue.category)} (${issue.score}/100)',
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: issue.category.color,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: theme.colorScheme.surface, width: 2),
+                          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                        ),
+                        child: Icon(issue.category.icon, color: Colors.white, size: 17),
                       ),
-                      child: Icon(issue.category.icon, color: Colors.white, size: 17),
                     ),
                   ),
                 );
@@ -95,9 +90,37 @@ class _AtlasScreenState extends State<AtlasScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Text(
-                '${s.district} · ${items.length} issues',
+                '${items.length} issues',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
               ),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 12,
+          bottom: 14,
+          child: Card(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Zoom in',
+                  icon: const Icon(Icons.add, size: 20),
+                  onPressed: () => _zoomBy(1),
+                ),
+                const Divider(height: 1),
+                IconButton(
+                  tooltip: 'Zoom out',
+                  icon: const Icon(Icons.remove, size: 20),
+                  onPressed: () => _zoomBy(-1),
+                ),
+                const Divider(height: 1),
+                IconButton(
+                  tooltip: 'Reset view',
+                  icon: const Icon(Icons.my_location, size: 18),
+                  onPressed: () => _mapController.move(_defaultCenter, 12.2),
+                ),
+              ],
             ),
           ),
         ),
@@ -122,33 +145,26 @@ class _AtlasScreenState extends State<AtlasScreen> {
                 label: Text(s.reportTitle),
               ),
               const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(s.allCategories),
-                        selected: _selectedCategory == null,
-                        onSelected: (_) => setState(() => _selectedCategory = null),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: Text(s.allCategories),
+                    selected: _selectedCategory == null,
+                    onSelected: (_) => setState(() => _selectedCategory = null),
+                  ),
+                  ...IssueCategory.values.map((c) {
+                    return ChoiceChip(
+                      avatar: Icon(c.icon, size: 15, color: c.color),
+                      label: Text(s.categoryName(c), style: const TextStyle(fontSize: 12.5)),
+                      selected: _selectedCategory == c,
+                      onSelected: (_) => setState(
+                        () => _selectedCategory = _selectedCategory == c ? null : c,
                       ),
-                    ),
-                    ...IssueCategory.values.map((c) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          avatar: Icon(c.icon, size: 16, color: c.color),
-                          label: Text(s.categoryName(c)),
-                          selected: _selectedCategory == c,
-                          onSelected: (_) => setState(
-                            () => _selectedCategory = _selectedCategory == c ? null : c,
-                          ),
-                        ),
-                      );
-                    }),
-                  ],
-                ),
+                    );
+                  }),
+                ],
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<IssueStatus?>(
@@ -233,7 +249,7 @@ class _AtlasScreenState extends State<AtlasScreen> {
         if (constraints.maxWidth >= 860) {
           return Row(
             children: [
-              SizedBox(width: 370, child: sidebar),
+              SizedBox(width: 375, child: sidebar),
               const VerticalDivider(width: 1),
               Expanded(child: mapWidget),
             ],

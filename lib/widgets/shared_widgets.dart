@@ -1,7 +1,34 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core/i18n.dart';
 import '../core/theme.dart';
 import '../models/issue.dart';
+
+class OsmTileLayer extends StatelessWidget {
+  const OsmTileLayer({super.key, required this.isDark});
+
+  final bool isDark;
+
+  static const _darkMatrix = <double>[
+    -0.85, 0, 0, 0, 235,
+    0, -0.85, 0, 0, 240,
+    0, 0, -0.82, 0, 250,
+    0, 0, 0, 1, 0,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final layer = TileLayer(
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      userAgentPackageName: 'uz.fixmap.app',
+    );
+    if (!isDark) return layer;
+    return ColorFiltered(
+      colorFilter: const ColorFilter.matrix(_darkMatrix),
+      child: layer,
+    );
+  }
+}
 
 class StatusPill extends StatelessWidget {
   const StatusPill({super.key, required this.status, required this.s});
@@ -195,42 +222,24 @@ class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
                     return Stack(
                       children: [
                         // After layer
-                        Container(
+                        _buildPane(
                           width: w,
-                          height: 170,
-                          color: FixMapColors.green.withValues(alpha: 0.14),
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Icon(Icons.verified_outlined, color: FixMapColors.green, size: 32),
-                              const SizedBox(height: 6),
-                              Text(widget.afterLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
-                            ],
-                          ),
+                          raw: widget.afterLabel,
+                          fallbackColor: FixMapColors.green.withValues(alpha: 0.14),
+                          icon: const Icon(Icons.verified_outlined, color: FixMapColors.green, size: 32),
+                          alignRight: true,
                         ),
                         // Before layer clipped by _split
                         ClipRect(
                           child: Align(
                             alignment: Alignment.centerLeft,
                             widthFactor: _split,
-                            child: Container(
+                            child: _buildPane(
                               width: w,
-                              height: 170,
-                              color: widget.category.color.withValues(alpha: 0.16),
-                              alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(widget.category.icon, color: widget.category.color, size: 32),
-                                  const SizedBox(height: 6),
-                                  Text(widget.beforeLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                ],
-                              ),
+                              raw: widget.beforeLabel,
+                              fallbackColor: widget.category.color.withValues(alpha: 0.16),
+                              icon: Icon(widget.category.icon, color: widget.category.color, size: 32),
+                              alignRight: false,
                             ),
                           ),
                         ),
@@ -253,6 +262,43 @@ class _BeforeAfterSliderState extends State<BeforeAfterSlider> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildPane({
+    required double width,
+    required String raw,
+    required Color fallbackColor,
+    required Icon icon,
+    required bool alignRight,
+  }) {
+    final isUrl = raw.startsWith('/api/v1/photos/') || raw.startsWith('http');
+    if (isUrl) {
+      return SizedBox(
+        width: width,
+        height: 170,
+        child: Image.network(
+          raw,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Container(color: fallbackColor, child: Center(child: icon)),
+        ),
+      );
+    }
+    return Container(
+      width: width,
+      height: 170,
+      color: fallbackColor,
+      alignment: alignRight ? Alignment.centerRight : Alignment.centerLeft,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: alignRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          icon,
+          const SizedBox(height: 6),
+          Text(raw, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
       ),
     );
   }

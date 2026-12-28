@@ -54,7 +54,7 @@ void main() {
     expect(statsRes.statusCode, 200);
   });
 
-  test('unauthenticated report creation returns 401 and outside-Yunusobod returns 422', () async {
+  test('unauthenticated report creation returns 401 and invalid coordinates return 400', () async {
     final unauth = await handler(
       Request(
         'POST',
@@ -64,15 +64,15 @@ void main() {
     );
     expect(unauth.statusCode, 401);
 
-    final outside = await handler(
+    final badCoords = await handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v1/issues'),
         headers: {'authorization': 'Bearer citizen-token', 'content-type': 'application/json'},
-        body: jsonEncode({'categoryId': 'pothole', 'severity': 3, 'lat': 40.0, 'lng': 69.288}),
+        body: jsonEncode({'categoryId': 'pothole', 'severity': 3, 'lat': 120.0, 'lng': 69.288}),
       ),
     );
-    expect(outside.statusCode, 422);
+    expect(badCoords.statusCode, 400);
   });
 
   test('report creation, confirm, RBAC, and 50m GPS after-photo proof', () async {

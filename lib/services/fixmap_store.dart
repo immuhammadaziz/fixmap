@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/geo.dart';
 import '../core/i18n.dart';
 import '../core/lifecycle.dart';
+import '../core/pilot_boundary.dart';
 import '../core/scoring.dart';
 import '../models/issue.dart';
 import 'api_client.dart';
@@ -182,13 +183,7 @@ class FixMapStore extends ChangeNotifier {
               ))
           .toList();
     } catch (_) {
-      // Fallback Yunusobod bounding ring if asset load fails in unit tests
-      _boundary = const [
-        LatLng(41.39, 69.24),
-        LatLng(41.39, 69.34),
-        LatLng(41.33, 69.34),
-        LatLng(41.33, 69.24),
-      ];
+      _boundary = yunusobodBoundary;
       _places = const [
         PilotPlace(name: 'School #246', kind: 'SCHOOL', lat: 41.361, lng: 69.286),
         PilotPlace(name: 'Yunusobod Polyclinic #52', kind: 'CLINIC', lat: 41.355, lng: 69.292),
@@ -278,7 +273,8 @@ class FixMapStore extends ChangeNotifier {
     _issues.sort((a, b) => b.score.compareTo(a.score));
   }
 
-  bool isInsidePilot(double lat, double lng) => isInsidePolygon(lat, lng, _boundary);
+  bool isInsidePilot(double lat, double lng) =>
+      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 
   List<Issue> findNearbyDuplicates(double lat, double lng, IssueCategory category) {
     final radiusM = _categoryRadii[category] ?? category.defaultRadiusM;
@@ -385,7 +381,7 @@ class FixMapStore extends ChangeNotifier {
       status: IssueStatus.reported,
       lat: lat,
       lng: lng,
-      address: 'Yunusobod (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
+      address: 'Pinned (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
       note: note.trim().isEmpty ? 'Citizen report' : note.trim(),
       confirmations: 0,
       reportCount: 1,

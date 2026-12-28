@@ -155,12 +155,8 @@ Handler buildFixMapHandler({
     if (severity == null || severity < 1 || severity > 5) {
       return jsonErr(400, 'BAD_SEVERITY', 'Severity must be between 1 and 5.');
     }
-    if (lat == null || lng == null || !isInsidePolygon(lat, lng, store.pilot.boundary)) {
-      return Response(
-        422,
-        body: jsonEncode({'error': {'code': 'OUTSIDE_PILOT', 'message': 'Location is outside Yunusobod boundary.'}}),
-        headers: {'content-type': 'application/json; charset=utf-8'},
-      );
+    if (lat == null || lng == null || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return jsonErr(400, 'BAD_COORDINATES', 'Valid latitude (-90..90) and longitude (-180..180) are required.');
     }
 
     final radiusM = store.categoryRadii[categoryId] ?? 50;

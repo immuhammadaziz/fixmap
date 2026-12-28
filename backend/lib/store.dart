@@ -320,7 +320,7 @@ class BackendStore {
       status: 'REPORTED',
       lat: lat,
       lng: lng,
-      address: 'Yunusobod (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
+      address: 'Pinned (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
       note: note.trim().isEmpty ? 'Citizen report' : note.trim(),
       confirmations: 0,
       confirmedBy: [],

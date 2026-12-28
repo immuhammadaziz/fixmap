@@ -40,7 +40,7 @@ class DashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text('Repair statistics', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-        Text('Yunusobod · Last 90 days', style: theme.textTheme.bodySmall),
+        Text('Last 90 days', style: theme.textTheme.bodySmall),
         const SizedBox(height: 14),
         Wrap(
           spacing: 10,
