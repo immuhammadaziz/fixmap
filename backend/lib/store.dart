@@ -169,9 +169,17 @@ class BackendStore {
   ScoringWeights weights = const ScoringWeights();
   int _counter = 100;
 
-  void init() {
+  Future<void> init() async {
     final dir = Directory(dataDir);
     if (!dir.existsSync()) dir.createSync(recursive: true);
+
+    final loadedRemote = await _loadFromFirestore();
+    if (loadedRemote && issues.isNotEmpty) {
+      issues.sort((a, b) => b.score.compareTo(a.score));
+      _saveLocal();
+      return;
+    }
+
     final stateFile = File('$dataDir/state.json');
     if (stateFile.existsSync()) {
       try {
@@ -190,6 +198,9 @@ class BackendStore {
     }
     _seed();
     _saveLocal();
+    for (final issue in issues) {
+      await _syncFirestore(issue);
+    }
   }
 
   void _seed() {
@@ -382,6 +393,74 @@ class BackendStore {
     return staffRoles[email.toLowerCase()] ?? 'CITIZEN';
   }
 
+  void syncIssue(BackendIssue issue) {
+    _syncFirestore(issue);
+  }
+
+  Future<bool> _loadFromFirestore() async {
+    try {
+      final token = await _getMetadataToken();
+      if (token == null) return false;
+      final uri = Uri.parse(
+        'https://firestore.googleapis.com/v1/projects/$projectId/databases/$databaseId/documents/issues?pageSize=200',
+      );
+      final res = await http.get(uri, headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return false;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final docs = (data['documents'] as List?) ?? [];
+      if (docs.isEmpty) return false;
+
+      issues.clear();
+      for (final rawDoc in docs) {
+        final doc = rawDoc as Map<String, dynamic>;
+        final name = (doc['name'] as String).split('/').last;
+        final fields = (doc['fields'] as Map<String, dynamic>?) ?? {};
+        String str(String k, [String def = '']) => (fields[k]?['stringValue'] as String?) ?? def;
+        int numInt(String k, [int def = 0]) =>
+            int.tryParse((fields[k]?['integerValue'] as String?) ?? '') ?? def;
+        double numDbl(String k, [double def = 0]) =>
+            (fields[k]?['doubleValue'] as num?)?.toDouble() ?? def;
+
+        final sev = numInt('severity', 3);
+        final conf = numInt('confirmations', 0);
+        final lat = numDbl('lat', 41.358);
+        final lng = numDbl('lng', 69.288);
+        final createdStr = str('createdAt', DateTime.now().toIso8601String());
+        final createdAt = DateTime.tryParse(createdStr) ?? DateTime.now();
+        final fixedStr = str('fixedAt');
+        final calc = computeScore(sev, conf, lat, lng, createdAt, DateTime.now());
+
+        issues.add(
+          BackendIssue(
+            id: name,
+            publicRef: str('publicRef', 'FM-26-00000'),
+            categoryId: str('categoryId', 'pothole'),
+            severity: sev,
+            status: str('status', 'REPORTED'),
+            lat: lat,
+            lng: lng,
+            address: str('address', 'Yunusobod'),
+            note: str('note', ''),
+            confirmations: conf,
+            confirmedBy: [],
+            reportCount: numInt('reportCount', 1),
+            createdAt: createdAt,
+            dueAt: _dueFor(sev, createdAt),
+            fixedAt: fixedStr.isNotEmpty ? DateTime.tryParse(fixedStr) : null,
+            assignedCrew: str('assignedCrew').isEmpty ? null : str('assignedCrew'),
+            beforePhotoId: str('beforePhotoId').isEmpty ? null : str('beforePhotoId'),
+            afterPhotoId: str('afterPhotoId').isEmpty ? null : str('afterPhotoId'),
+            score: calc.total,
+            breakdown: calc.breakdown,
+          ),
+        );
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _syncFirestore(BackendIssue issue) async {
     try {
       final token = await _getMetadataToken();
@@ -403,6 +482,15 @@ class BackendStore {
             'status': {'stringValue': issue.status},
             'lat': {'doubleValue': issue.lat},
             'lng': {'doubleValue': issue.lng},
+            'address': {'stringValue': issue.address},
+            'note': {'stringValue': issue.note},
+            'confirmations': {'integerValue': '${issue.confirmations}'},
+            'reportCount': {'integerValue': '${issue.reportCount}'},
+            'createdAt': {'stringValue': issue.createdAt.toIso8601String()},
+            if (issue.fixedAt != null) 'fixedAt': {'stringValue': issue.fixedAt!.toIso8601String()},
+            if (issue.assignedCrew != null) 'assignedCrew': {'stringValue': issue.assignedCrew!},
+            if (issue.beforePhotoId != null) 'beforePhotoId': {'stringValue': issue.beforePhotoId!},
+            if (issue.afterPhotoId != null) 'afterPhotoId': {'stringValue': issue.afterPhotoId!},
             'score': {'integerValue': '${issue.score}'},
             'updatedAt': {'stringValue': DateTime.now().toIso8601String()},
           },

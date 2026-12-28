@@ -198,6 +198,7 @@ Handler buildFixMapHandler({
       issue.confirmations += 1;
       store.recompute(issue);
       store.recordAudit('issue.confirm', user.uid, issue.publicRef);
+      store.syncIssue(issue);
       store.save();
     }
     return jsonOk({'issue': issue.toPublicJson()});
@@ -216,6 +217,7 @@ Handler buildFixMapHandler({
     issue.status = 'REOPENED';
     issue.fixedAt = null;
     store.recordAudit('issue.reopen', user.uid, issue.publicRef);
+    store.syncIssue(issue);
     store.save();
     return jsonOk({'issue': issue.toPublicJson()});
   });
@@ -256,6 +258,7 @@ Handler buildFixMapHandler({
     }
     issue.status = nextStatus;
     store.recordAudit('issue.transition.$nextStatus', user.email ?? user.uid, issue.publicRef);
+    store.syncIssue(issue);
     store.save();
     return jsonOk({'issue': issue.toPublicJson()});
   });

@@ -31,10 +31,11 @@ void main() {
   late BackendStore store;
   late Handler handler;
 
-  setUp(() {
+  setUp(() async {
     tmpDir = Directory.systemTemp.createTempSync('fixmap_backend_test_');
     final pilot = PilotData.load('pilot-district.json');
-    store = BackendStore(pilot: pilot, dataDir: tmpDir.path)..init();
+    store = BackendStore(pilot: pilot, dataDir: tmpDir.path);
+    await store.init();
     handler = buildFixMapHandler(store: store, jwtVerifier: FakeJwtVerifier());
   });
 

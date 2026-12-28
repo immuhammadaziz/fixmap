@@ -1,0 +1,7 @@
+.dart_tool/
+data/
+test/
+lib/
+bin/
+.git/
+*.md

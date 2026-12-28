@@ -19,7 +19,8 @@ Future<void> main() async {
     projectId: projectId,
     databaseId: databaseId,
     dataDir: dataDir,
-  )..init();
+  );
+  await store.init();
 
   final apiHandler = buildFixMapHandler(
     store: store,
